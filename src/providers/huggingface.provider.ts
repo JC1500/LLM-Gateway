@@ -1,13 +1,23 @@
-import { InferenceClient } from "@huggingface/inference";
+import {
+  InferenceClient,
+  InferenceClientHubApiError,
+  InferenceClientProviderApiError,
+} from "@huggingface/inference";
 import { env } from "../config/env.schema.js";
-import {  type LLMProvider } from "./types.js";
+import { type LLMProvider } from "./types.js";
 import { ChatResponse } from "../schemas/chat.schema.js";
 import type { Chats } from "../schemas/chat.schema.js";
-import { ProviderError } from "../lib/errors.js";
+import {
+  AuthError,
+  BadRequestError,
+  ModelNotFoundError,
+  ProviderError,
+  RateLimitError,
+} from "../lib/errors.js";
 import { logger } from "../lib/logger.js";
 
 export class HuggingFaceProvider implements LLMProvider {
-  async chat(request: Chats, model: string): Promise<ChatResponse> {
+  async chat(request: Chats, model: string, signal: AbortSignal): Promise<ChatResponse> {
     const client = new InferenceClient(env.HUGGINGFACE_ACCESS_TOKEN);
     const startedAt = performance.now();
     let outcome: "success" | "error" = "error";
@@ -15,14 +25,38 @@ export class HuggingFaceProvider implements LLMProvider {
     let cost = 0;
 
     try {
-      const response = await client.chatCompletion(
-        {
-          model,
-          messages: request.messages,
-          max_tokens: request.maxTokens ?? 512,
-        },
-        { signal: AbortSignal.timeout(30_000) },
-      );
+      let response;
+      try {
+        response = await client.chatCompletion(
+          {
+            model,
+            messages: request.messages,
+            max_tokens: request.maxTokens ?? 512,
+          },
+          { signal, retry_on_error: false },
+        );
+      } catch (error: unknown) {
+        if (signal.aborted) {
+          throw new ProviderError("Hugging Face request was aborted", false);
+        }
+        if (
+          error instanceof InferenceClientProviderApiError ||
+          error instanceof InferenceClientHubApiError
+        ) {
+          const status = error.httpResponse.status;
+          if (status === 400) throw new BadRequestError(error.message);
+          if (status === 401 || status === 403) {
+            throw new AuthError("Check the Hugging Face API key", status);
+          }
+          if (status === 404) throw new ModelNotFoundError(model);
+          if (status === 429) throw new RateLimitError();
+          throw new ProviderError(error.message, status >= 500);
+        }
+        throw new ProviderError(
+          error instanceof Error ? error.message : String(error),
+          error instanceof TypeError,
+        );
+      }
 
       const content =
         typeof response?.choices?.[0]?.message?.content === "string"

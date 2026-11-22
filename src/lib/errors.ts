@@ -1,11 +1,8 @@
 export class AppError extends Error {
-    statuscode: number;
-    name:string;
-    constructor(message:string,statuscode:number) {
-        super(message);
-        this.name = "AppError";
-        this.statuscode = statuscode;
-    }
+  constructor(message:string,public readonly statuscode:number,public readonly retryable=false,public readonly retryAfterMS?:number,) {
+    super(message);
+    this.name=new.target.name;
+  }
 }
 
 export class BadRequestError extends AppError{
@@ -14,24 +11,23 @@ export class BadRequestError extends AppError{
         this.name="BadRequestError";
     }
 }
-export class RateLimitError extends AppError{
-    constructor(message="Rate Limit Reached",statuscode=429){
-        super(message, statuscode);
-        this.name = "RateLimitError";
-    }
+
+export class RateLimitError extends AppError {
+  constructor(retryAfterMS?: number) {
+    super("Rate limit reached", 429, true, retryAfterMS);
+  }
 }
 export class AuthError extends AppError{
-    constructor(message="Authentication error",statuscode=429){
+    constructor(message="Authentication error",statuscode=401){
         super(message, statuscode);
-        this.name = "AuthError";
+        this.name="AuthError";
     }
 }
 
 export class ProviderError extends AppError {
-    constructor(message:string="Provider returned Error",statuscode=502){
-        super(message, statuscode);
-        this.name="ProviderError";
-    }
+  constructor(message = "Provider returned an error",retryable=true,retryAfterMS?:number,){
+    super(message, 502, retryable, retryAfterMS);
+  }
 }
 
 export class ModelNotFoundError extends AppError {

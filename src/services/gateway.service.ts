@@ -4,6 +4,7 @@ import type { Chats } from "../schemas/chat.schema.js";
 import { resolveModel } from "../router/router.js";
 import { AppError } from "../lib/errors.js";
 import { setCachedResponse, getCachedResponse } from "../cache/responseCache.js";
+import { withRetry } from "../resilience/retry.js";
 
 export async function CallModel(request: Chats,apiKeyID:string) {
   const routingTarget = await resolveModel(request);
@@ -24,7 +25,7 @@ export async function CallModel(request: Chats,apiKeyID:string) {
     response:data,
     cached:true,
   };
-  const resp= await provider.chat(request, routingTarget.upstreamModel);
+  const resp= await withRetry((signal)=>provider.chat(request,routingTarget.upstreamModel,signal))
   if(resp){
     await setCachedResponse({
       model:request.model,
