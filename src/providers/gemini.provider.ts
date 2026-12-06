@@ -1,11 +1,17 @@
 import { ApiError, GoogleGenAI } from "@google/genai";
 import { env } from "../config/env.schema.js";
-import { AuthError, BadRequestError, ProviderError, RateLimitError } from "../lib/errors.js";
+import {
+  AuthError,
+  BadRequestError,
+  ModelNotFoundError,
+  ProviderError,
+  RateLimitError,
+} from "../lib/errors.js";
 import { logger } from "../lib/logger.js";
 import { Chats } from "../schemas/chat.schema.js";
 import { ChatResponse } from "../schemas/chat.schema.js";
 import { LLMProvider } from "./types.js";
-import { z} from "zod";
+import { z } from "zod";
 
 const GeminiSuccessSchema = z.object({
   responseId: z.string().min(1),
@@ -23,7 +29,7 @@ const GeminiSuccessSchema = z.object({
 });
 
 export class GeminiProvider implements LLMProvider {
-  async chat(request:Chats,model:string): Promise<ChatResponse> {
+  async chat(request: Chats, model: string, signal: AbortSignal): Promise<ChatResponse> {
     const startedAt = performance.now();
     let outcome: "success" | "error" = "error";
     let tokens = 0;
@@ -31,7 +37,6 @@ export class GeminiProvider implements LLMProvider {
 
     try {
       const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-      const abortSignal = AbortSignal.timeout(90_000);
       const systemMessages = request.messages
         .filter((message) => message.role === "system")
         .map((message) => message.content);
@@ -52,7 +57,7 @@ export class GeminiProvider implements LLMProvider {
         maxOutputTokens?: number;
         systemInstruction?: string;
       } = {
-        abortSignal,
+        abortSignal: signal,
         temperature: request.temperature,
       };
       const maxTokens = request.maxTokens;
@@ -67,19 +72,22 @@ export class GeminiProvider implements LLMProvider {
           config,
         });
       } catch (error: unknown) {
+        if (signal.aborted) {
+          throw new ProviderError("Gemini request was aborted", false);
+        }
         if (error instanceof ApiError) {
           if (error.status === 400) throw new BadRequestError(error.message, 400);
           if (error.status === 401 || error.status === 403) {
             throw new AuthError("Check the Gemini API key", error.status);
           }
-          if (error.status===429) throw new RateLimitError();
-          if (error.status===404) throw new BadRequestError("Model not found");
-          throw new ProviderError(error.message);
+          if (error.status === 429) throw new RateLimitError();
+          if (error.status === 404) throw new ModelNotFoundError(model);
+          throw new ProviderError(error.message, error.status >= 500);
         }
-        if (abortSignal.aborted) {
-          throw new ProviderError("Provider took too much time to respond");
-        }
-        throw new ProviderError(error instanceof Error?error.message:String(error));
+        throw new ProviderError(
+          error instanceof Error ? error.message : String(error),
+          error instanceof TypeError,
+        );
       }
 
       const parsed = GeminiSuccessSchema.safeParse(response);

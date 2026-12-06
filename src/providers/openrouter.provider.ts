@@ -2,12 +2,8 @@ import { env } from "../config/env.schema.js";
 import { type LLMProvider } from "./types.js";
 import { ChatResponse } from "../schemas/chat.schema.js";
 import type { Chats } from "../schemas/chat.schema.js";
-import {
-  AuthError,
-  BadRequestError,
-  ProviderError,
-  RateLimitError,
-} from "../lib/errors.js";
+import {AuthError,BadRequestError,ProviderError,RateLimitError} from "../lib/errors.js";
+import {parseRetryAfter} from '../resilience/retry.js'
 import { z } from "zod";
 import { logger } from "../lib/logger.js";
 
@@ -41,7 +37,7 @@ const OpenRouterErrorSchema = z.object({
 });
 
 export class OpenRouterProvider implements LLMProvider{
-  async chat(request: Chats, model: string){
+  async chat(request: Chats, model: string,signal:AbortSignal){
     const startedAt = performance.now();
     let outcome: "success" | "error" = "error";
     let tokens = 0;
@@ -60,17 +56,20 @@ export class OpenRouterProvider implements LLMProvider{
             model,
             messages: request.messages,
           }),
-          signal: AbortSignal.timeout(30_000),
+          signal: signal,
         });
       } catch {
-        throw new ProviderError("Provider took too much time to respond");
+        if (signal.aborted) {
+          throw new ProviderError("OpenRouter request was aborted", false);
+        }
+        throw new ProviderError("Provider Error",true);
       }
-
+      
       let raw: unknown;
       try {
         raw = await response.json();
       } catch {
-        throw new ProviderError("Can't parse the received data from the provider....");
+        throw new ProviderError("Can't parse the received data from the provider....",true);
       }
 
       if (!response.ok) {
@@ -80,19 +79,21 @@ export class OpenRouterProvider implements LLMProvider{
         const message = errorData?.message ?? "OpenRouter request failed";
         if (code === 400) throw new BadRequestError(message, 400);
         if (code === 401) throw new AuthError("Check the OpenRouter API key", 401);
-        if (code === 429) throw new RateLimitError();
-        throw new ProviderError(raw.error.message);
+        if (code === 429){
+          throw new RateLimitError(parseRetryAfter(response.headers.get("Retry-After"))??undefined,);
+        }
+        throw new ProviderError(raw.error?.message,true);
       
       }
 
       const parsed = OpenRouterSuccessSchema.safeParse(raw);
       if (!parsed.success) {
-        throw new ProviderError("Can't parse the data that the provider returned");
+        throw new ProviderError("Can't parse the data that the provider returned",true);
       }
 
       const data = parsed.data;
       const content = data.choices[0].message.content;
-      if (content === null) throw new ProviderError();
+      if (content === null) throw new ProviderError("Provider returned NONE",true);
 
       const res = new ChatResponse(
         data.id,
