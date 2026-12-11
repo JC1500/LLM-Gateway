@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { models } from "../db/schema.js";
 import {z} from 'zod';
@@ -74,4 +74,33 @@ export async function getModels() {
       priceCacheRead: res.data.priceCacheRead.toString(),
     };
   });
+}
+
+
+type ModelTier ="cheap"|"smart";
+
+const tierCache = new Map<
+  ModelTier,
+  { rows: CatalogModel[]; expiresAt: number }
+>();
+
+
+export async function getModelsByTeir(tier:"cheap"|"smart") {
+  const cached = tierCache.get(tier);
+
+  if (cached && Date.now()<cached.expiresAt) {
+    return cached.rows;
+  }
+
+  const rows=await db
+    .select()
+    .from(models)
+    .where(and(eq(models.enabled, true), eq(models.tier, tier)));
+  
+  tierCache.set(tier, {
+    rows,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  });
+
+  return rows;
 }

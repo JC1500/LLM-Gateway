@@ -8,6 +8,7 @@ import { type LLMProvider } from "./types.js";
 import { ChatResponse } from "../schemas/chat.schema.js";
 import type { Chats } from "../schemas/chat.schema.js";
 import {
+  AppError,
   AuthError,
   BadRequestError,
   ModelNotFoundError,
@@ -15,7 +16,6 @@ import {
   RateLimitError,
 } from "../lib/errors.js";
 import { logger } from "../lib/logger.js";
-
 export class HuggingFaceProvider implements LLMProvider {
   async chat(request: Chats, model: string, signal: AbortSignal): Promise<ChatResponse> {
     const client = new InferenceClient(env.HUGGINGFACE_ACCESS_TOKEN);
@@ -48,9 +48,13 @@ export class HuggingFaceProvider implements LLMProvider {
           if (status === 401 || status === 403) {
             throw new AuthError("Check the Hugging Face API key", status);
           }
+          if (status === 402) {
+            const body = error.httpResponse.body;
+            throw new AppError(typeof body === "string"? body: String(body.error),402,true);
+          }
           if (status === 404) throw new ModelNotFoundError(model);
           if (status === 429) throw new RateLimitError();
-          throw new ProviderError(error.message, status >= 500);
+          if(status==502|| status==503|| status ===504)throw new ProviderError(error.message,true);
         }
         throw new ProviderError(
           error instanceof Error ? error.message : String(error),
@@ -78,7 +82,7 @@ export class HuggingFaceProvider implements LLMProvider {
     } finally {
       logger.info({
         Provider: "Hugging Face",
-        Model: request.model,
+        Model: model,
         Outcome: outcome,
         TokensUsed: tokens,
         cost,

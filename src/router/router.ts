@@ -1,18 +1,34 @@
-import { getModelById } from "../services/catalog.service.js";
+import { getModelById,getModelsByTeir } from "../services/catalog.service.js";
 import type { Chats } from "../schemas/chat.schema.js";
 import { ModelNotFoundError } from "../lib/errors.js";
-export type RoutingTarget = {
-  publicModel: string;
-  provider: string;
-  upstreamModel: string;
-};
+import { z } from "zod";
 
-export async function resolveModel(request: Chats,):Promise<RoutingTarget> {
-  const model=await getModelById(request.model);
-  if(!model) throw new ModelNotFoundError(request.model);
-  return {
-    publicModel: model.id,
-    provider: model.provider,
-    upstreamModel: model.upstreamModel,
-  };
+
+export const RoutingTarget=z.object({
+  id:z.string(),
+  provider:z.string(),
+  upstreamModel:z.string(),
+}).transform((data) => ({
+  publicModel: data.id,
+  provider: data.provider,
+  upstreamModel: data.upstreamModel,
+}))
+
+export async function resolveModel(model:string): Promise<z.output<typeof RoutingTarget>> {
+    const result=await getModelById(model);
+    if(!result) throw new ModelNotFoundError(model);
+    const data = RoutingTarget.safeParse(result);
+    if (!data.success) throw data.error;
+    return data.data;
 }
+
+
+export async function resolveCandidates(tier:"cheap"|"smart"):Promise<z.output<typeof RoutingTarget>[]>{
+  const candidates=await getModelsByTeir(tier);
+  const RoutingTargetArraySchema=z.array(RoutingTarget);
+  const res=await RoutingTargetArraySchema.safeParse(candidates);
+  if(!res.success)throw res.error;
+  return res.data;
+}
+
+export type RoutingTargetSchema = z.infer<typeof RoutingTarget>;
