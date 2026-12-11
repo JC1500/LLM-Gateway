@@ -82,7 +82,8 @@ export class OpenRouterProvider implements LLMProvider{
         if (code === 429){
           throw new RateLimitError(parseRetryAfter(response.headers.get("Retry-After"))??undefined,);
         }
-        throw new ProviderError(raw.error?.message,true);
+        if(code==502|| code==503)throw new ProviderError(message);
+        throw new ProviderError(message,true);
       
       }
 
@@ -110,7 +111,7 @@ export class OpenRouterProvider implements LLMProvider{
     } finally {
       logger.info({
         Provider: "OpenRouter",
-        Model: request.model,
+        Model: model,
         Outcome: outcome,
         TokensUsed: tokens,
         cost,

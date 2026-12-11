@@ -12,7 +12,6 @@ import { Chats } from "../schemas/chat.schema.js";
 import { ChatResponse } from "../schemas/chat.schema.js";
 import { LLMProvider } from "./types.js";
 import { z } from "zod";
-
 const GeminiSuccessSchema = z.object({
   responseId: z.string().min(1),
   modelVersion: z.string().optional(),
@@ -82,7 +81,8 @@ export class GeminiProvider implements LLMProvider {
           }
           if (error.status === 429) throw new RateLimitError();
           if (error.status === 404) throw new ModelNotFoundError(model);
-          throw new ProviderError(error.message, error.status >= 500);
+          if(error.status==502|| error.status==503)throw new ProviderError(error.message);
+          throw new ProviderError(error.message,true);
         }
         throw new ProviderError(
           error instanceof Error ? error.message : String(error),
@@ -111,7 +111,7 @@ export class GeminiProvider implements LLMProvider {
     } finally {
       logger.info({
         Provider: "Gemini",
-        Model: request.model,
+        Model: model,
         Outcome: outcome,
         TokensUsed: tokens,
         cost,

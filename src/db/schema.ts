@@ -8,6 +8,7 @@ import {
   uuid,
   timestamp,
   jsonb,
+  check,
   index,
   foreignKey,
 } from "drizzle-orm/pg-core";
@@ -57,6 +58,9 @@ export const models = pgTable(
       .notNull()
       .default([]),
 
+    tier: text("tier"),
+    priority: integer("priority").notNull().default(100),
+
     enabled: boolean("enabled").notNull().default(false),
 
     lastSyncedAt: timestamp("last_synced_at", {
@@ -65,6 +69,8 @@ export const models = pgTable(
   },
   (table) => [
     index("models_provider_idx").on(table.provider),
+    check("models_tier_check",sql`${table.tier} IN ('smart', 'cheap')` ),
+    index("models_tier_idx").on(table.tier, table.enabled, table.priority),
   ],
 );
 

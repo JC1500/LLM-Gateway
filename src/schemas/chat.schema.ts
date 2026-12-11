@@ -7,9 +7,10 @@ export const MessageSchema = z.object({
 
 export const ChatSchema = z.object({
     messages: z.array(MessageSchema).min(1),
-    model: z.string().min(1),
+    model: z.string().optional(),
     temperature: z.number().min(0.0).max(1.0).default(0),
     maxTokens: z.number().int().positive().optional(),
+    tier:z.enum(["cheap","smart"]).default("cheap"),
 })
 
 export class ChatResponse{
