@@ -11,6 +11,8 @@ export const ChatSchema = z.object({
     temperature: z.number().min(0.0).max(1.0).default(0),
     maxTokens: z.number().int().positive().optional(),
     tier:z.enum(["cheap","smart"]).default("cheap"),
+    stream:z.boolean().default(false),
+    stream_options: z.object({ include_usage: z.boolean().default(false)}).optional(),
 })
 
 export class ChatResponse{
@@ -26,6 +28,18 @@ export class ChatResponse{
         this.token_usage=tokens_usage;
         this.cost=cost;
     }
+}
+
+export type ChatChunk={
+    type:"ResponseData"|"ResponseError";
+    delta: string|null;
+    finishReason: string | null;
+    usage?: {
+        promptTokens: number;
+        completionTokens: number;
+        totalTokens: number;
+        cost:number;
+    };
 }
 
 export type Chats = z.infer<typeof ChatSchema>;

@@ -12,6 +12,7 @@ export const envSchema = z.object({
   HUGGINGFACE_ACCESS_TOKEN: z.string().default(""),
   GEMINI_API_KEY: z.string().default(""),
   REDIS_URL:z.string(),
+  NODE_ENV:z.string(),
 });
 
 export function validateEnv() {
