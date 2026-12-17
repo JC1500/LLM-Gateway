@@ -11,4 +11,4 @@ export const pool = new pg.Pool({
   keepAliveInitialDelayMillis: 10_000,
 });
 
-export const db = drizzle(pool,{logger: true});
+export const db = drizzle(pool,{logger: env.NODE_ENV=='dev'});

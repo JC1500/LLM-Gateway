@@ -120,7 +120,7 @@ export class OpenRouterProvider implements LLMProvider{
     }
   }
   async *chatStream(request:Chats,model:string,signal:AbortSignal):AsyncIterable<ChatChunk>{
-    let outcome:"Success"|"Failure"="Failure",tokens=0,cost=0;
+    let outcome:"Success"|"Failure"|"User Aborted"="Failure",tokens=0,cost=0,dataSent=false;
     const startedAt=Date.now();
     const response = await fetch('https://openrouter.ai/api/v1/responses', {
       method: 'POST',
@@ -202,6 +202,7 @@ export class OpenRouterProvider implements LLMProvider{
                   }
                 }
                 if(chunk){
+                  dataSent=true;
                   yield chunk;}
               } catch (error) {
                 throw error;
@@ -213,8 +214,10 @@ export class OpenRouterProvider implements LLMProvider{
         try {
           await reader.cancel();
         } catch (error) {
+          console.log(error)
           if (!signal.aborted) throw error;
         }
+        if(signal.aborted&&dataSent)outcome="User Aborted";
         logger.info({
         Provider: "OpenRouter",
         Model: model,
