@@ -14,6 +14,11 @@ export const envSchema = z.object({
   REDIS_URL:z.string(),
   NODE_ENV:z.string(),
 });
+export const modelsConfigSchema = z.object({
+  OPENROUTER_PAGE_LIMIT: z.coerce.number().int().positive().default(100),
+  OPENROUTER_MAX_PAGES: z.coerce.number().int().positive().default(100),
+  OPENROUTER_MAX_MODELS: z.coerce.number().int().positive().default(10000),
+});
 
 export function validateEnv() {
   const res = envSchema.safeParse(process.env);
@@ -25,5 +30,16 @@ export function validateEnv() {
   return res.data;
   
 }
+export function validateModelsConfig() {
+  const res = modelsConfigSchema.safeParse(process.env);
+  if (!res.success) {
+    console.error("Invalid ENV Variables...");
+    console.error(res.error.issues);
+    return modelsConfigSchema.parse({});
+  }
+  return res.data;
+  
+}
 
 export const env = validateEnv();
+export const modelsConfig= validateModelsConfig();

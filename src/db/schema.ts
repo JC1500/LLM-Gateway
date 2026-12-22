@@ -29,8 +29,8 @@ export const models = pgTable(
     id: text("id").primaryKey(),
     provider: text("provider").notNull(),
     upstreamModel: text("upstream_model").notNull(),
-    contextLength: integer("context_length").notNull(),
-    maxOutputTokens: integer("max_output_tokens").notNull(),
+    contextLength: integer("context_length"),
+    maxOutputTokens: integer("max_output_tokens"),
     inputModalities: text("input_modalities")
       .array()
       .notNull()
@@ -52,11 +52,6 @@ export const models = pgTable(
     priceCacheRead: bigint("price_cache_read", { mode: "bigint" })
       .notNull()
       .default(sql`0`),
-
-    pricingTiers: jsonb("pricing_tiers")
-      .$type<PricingTier[]>()
-      .notNull()
-      .default([]),
 
     tier: text("tier"),
     priority: integer("priority").notNull().default(100),

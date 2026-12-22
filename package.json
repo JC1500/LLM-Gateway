@@ -3,6 +3,7 @@
     "@google/genai": "^2.30.0",
     "@huggingface/inference": "^4.13.32",
     "@types/supertest": "^7.2.1",
+    "bullmq": "^6.9.0",
     "dotenv": "^18.0.8",
     "drizzle-orm": "^0.45.4",
     "express": "^5.2.1",
@@ -36,6 +37,7 @@
   },
   "scripts": {
     "seed:models": "tsx scripts/seed-models.ts",
+    "worker:dev": "tsx worker.ts",
     "test": "vitest run --passWithNoTests",
     "dev": "npx tsx watch server.ts",
     "start": "npx tsx server.ts",

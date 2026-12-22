@@ -41,7 +41,13 @@ app.get("/health", async (req, res) => {
 });
 app.use(authrouter);
 app.use("/v1",modelsrouter)
-app.use("/chat", chatrouter);
+app.use("/v1/chat", chatrouter);
 app.use(errorhandler);
+
+app.get('*',(req,res)=>{
+  res.status(404).json({
+    message:"Link is not supported",
+  })
+})
 
 export default app;

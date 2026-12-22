@@ -25,8 +25,8 @@ export class AuthError extends AppError{
 }
 
 export class ProviderError extends AppError {
-  constructor(message = "Provider returned an error",retryable=false,retryAfterMS?:number,){
-    super(message, 502, retryable, retryAfterMS);
+  constructor(message = "Provider returned an error",retryable=false,retryAfterMS?:number,status:number=502){
+    super(message, status, retryable, retryAfterMS);
   }
 }
 

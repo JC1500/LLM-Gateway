@@ -20,7 +20,7 @@ function mapPrice(value: string | null | undefined): bigint | null {
   try {
     return toMicroDollarsPerMillion(value);
   } catch {
-    return null; //a price with precision below your database's supported precision also becomes null. This avoids failing the entire catalog because of one problematic price.
+    return null; //a price with precision below database's supported precision also becomes null. This avoids failing the entire catalog because of one problematic price.
   }
 }
 
