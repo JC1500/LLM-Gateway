@@ -36,11 +36,13 @@
     "vitest": "^5.0.5"
   },
   "scripts": {
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "worker": "node dist/worker.js",
+    "dev": "tsx watch server.ts",
+    "worker:dev": "tsx watch worker.ts",
     "seed:models": "tsx scripts/seed-models.ts",
-    "worker:dev": "tsx worker.ts",
     "test": "vitest run --passWithNoTests",
-    "dev": "npx tsx watch server.ts",
-    "start": "npx tsx server.ts",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate --config=src/config/drizzle.config.ts",
     "migrate": "drizzle-kit migrate --config=src/config/drizzle.config.ts",

@@ -2,6 +2,8 @@ import { registerCatalogSyncJob } from "./src/jobs/catalogSync.job.js";
 import { CatalogSyncWorker } from "./src/workers/catalogSync.worker.js";
 import { logger } from "./src/lib/logger.js";
 import {modelSyncQueue} from './src/jobs/catalogSync.job.js';
+import {pool} from './src/db/client.js';
+
 async function startWorker() {
   try {
     await registerCatalogSyncJob();
@@ -19,6 +21,7 @@ async function shutdown(signal: string) {
   try {
     await CatalogSyncWorker.close();
     await modelSyncQueue.close();
+    await pool.end();
     logger.info("Catalog worker,Queue shut down successfully");
     process.exit(0);
   } catch (error) {

@@ -44,7 +44,7 @@ app.use("/v1",modelsrouter)
 app.use("/v1/chat", chatrouter);
 app.use(errorhandler);
 
-app.get('*',(req,res)=>{
+app.get('/{*path}',(req,res)=>{
   res.status(404).json({
     message:"Link is not supported",
   })
