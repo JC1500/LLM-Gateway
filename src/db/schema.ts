@@ -7,27 +7,47 @@ import {
   boolean,
   uuid,
   timestamp,
-  jsonb,
+  uniqueIndex,
   check,
   index,
   foreignKey,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { string } from "zod";
 
-export type PricingTier = {
-  min_prompt_tokens: number;
-  price_input?: number;
-  price_output?: number;
-  price_cache_read?: number;
-};
+export const models = pgTable("models", {
+  name: text("name").primaryKey(),
+});
 
-// Model catalog and pricing
-export const models = pgTable(
-  "models",
+// Primary catalog source + secondary inference provider
+export const providers = pgTable(
+  "providers",
   {
-    id: text("id").primaryKey(),
-    provider: text("provider").notNull(),
+    id: uuid("id").primaryKey().defaultRandom(),
+    primaryProvider: text("primary_provider").notNull(),
+    secondaryProvider: text("secondary_provider").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+  },
+  (table) => [
+    uniqueIndex("providers_pair_unique").on(
+      table.primaryProvider,
+      table.secondaryProvider,
+    ),
+  ],
+);
+
+export const modelProviderOfferings = pgTable(
+  "model_provider_offerings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+
+    modelId: text("model_id")
+      .notNull()
+      .references(() => models.name, { onDelete: "restrict" }),
+
+    providerId: uuid("provider_id")
+      .notNull()
+      .references(() => providers.id, { onDelete: "restrict" }),
+
     upstreamModel: text("upstream_model").notNull(),
     contextLength: integer("context_length"),
     maxOutputTokens: integer("max_output_tokens"),
@@ -63,9 +83,26 @@ export const models = pgTable(
     }),
   },
   (table) => [
-    index("models_provider_idx").on(table.provider),
-    check("models_tier_check",sql`${table.tier} IN ('smart', 'cheap')` ),
-    index("models_tier_idx").on(table.tier, table.enabled, table.priority),
+    uniqueIndex("model_provider_offering_unique").on(
+      table.modelId,
+      table.providerId,
+      table.upstreamModel,
+    ),
+
+    index("offerings_model_idx").on(table.modelId),
+
+    index("offerings_provider_idx").on(table.providerId),
+
+    index("offerings_tier_idx").on(
+      table.tier,
+      table.enabled,
+      table.priority,
+    ),
+
+    check(
+      "offerings_tier_check",
+      sql`${table.tier} IS NULL OR ${table.tier} IN ('smart', 'cheap')`,
+    ),
   ],
 );
 
@@ -137,7 +174,7 @@ export const requests = pgTable(
 
     foreignKey({
       columns: [table.modelId],
-      foreignColumns: [models.id],
+      foreignColumns: [models.name],
       name: "requests_model_id_fk",
     }).onDelete("restrict"),
 

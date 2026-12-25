@@ -71,6 +71,13 @@
       "when": 1797922097128,
       "tag": "0009_free_the_leader",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798180454382,
+      "tag": "0010_colorful_dragon_lord",
+      "breakpoints": true
     }
   ]
 }
