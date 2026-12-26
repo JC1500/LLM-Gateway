@@ -80,7 +80,7 @@ export class OpenRouterProvider implements LLMProvider{
         if (code === 400) throw new BadRequestError(message, 400);
         if (code === 401) throw new AuthError("Check the OpenRouter API key", 401);
         if (code === 429){
-          throw new RateLimitError(parseRetryAfter(response.headers.get("Retry-After"))??undefined,);
+          throw new RateLimitError(parseRetryAfter(response.headers.get("Retry-After")??"")??undefined,);
         }
         if(code==502|| code==503)throw new ProviderError(message);
         throw new ProviderError(message,true);
@@ -140,7 +140,7 @@ export class OpenRouterProvider implements LLMProvider{
         if (response.status===400)throw new BadRequestError("Invalid Parameters.Check the parameters of the request.");
         if (response.status === 401) throw new AuthError("Check the OpenRouter API key", 401);
         if (response.status === 429){
-          throw new RateLimitError(parseRetryAfter(response.headers.get("Retry-After"))??undefined,);
+          throw new RateLimitError(parseRetryAfter(response.headers.get("Retry-After")??"")??undefined,);
         }
         if(response.status==502|| response.status==503)throw new ProviderError('OpenRouter Server Unvavailable',true);
         throw new ProviderError(await response.text(),true);
@@ -153,9 +153,11 @@ export class OpenRouterProvider implements LLMProvider{
       let buffer = '';
 
       try { 
-        while (true) {
+        let finished=false;
+        while (!finished) {
           const { done, value } = await reader.read();
           if (done){
+            finished=true;
             break;
           }
           buffer += decoder.decode(value, { stream: true });
@@ -174,6 +176,8 @@ export class OpenRouterProvider implements LLMProvider{
             if (line.startsWith('data: ')) {
               const data = line.slice(6);
               if (data === '[DONE]') {
+                outcome='Success';
+                finished=true;
                 break;
               }
               try {
@@ -214,7 +218,6 @@ export class OpenRouterProvider implements LLMProvider{
         try {
           await reader.cancel();
         } catch (error) {
-          console.log(error)
           if (!signal.aborted) throw error;
         }
         if(signal.aborted&&dataSent)outcome="User Aborted";
