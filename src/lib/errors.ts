@@ -37,3 +37,10 @@ export class ModelNotFoundError extends AppError {
     this.name = "ModelNotFoundError";
   }
 }
+export class DataBaseError extends AppError {
+
+  constructor(message:string) {
+    super(message,500);
+    this.name = "DataBaseError";
+  }
+}

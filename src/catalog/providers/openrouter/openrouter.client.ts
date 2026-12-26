@@ -2,6 +2,7 @@ import z from "zod";
 import { ProviderError } from "../../../lib/errors.js";
 import { modelsConfig } from "../../../config/env.schema.js";
 import {filterOpenRouterModels,mapOpenRouterModels} from'./mapper.js';
+import type { UpsertDataSchema } from "../../../services/catalogSync.service.js";
 
 const PAGE_LIMIT = modelsConfig.OPENROUTER_PAGE_LIMIT, REQUEST_TIMEOUT_MS = 15_000, MAX_PAGES = modelsConfig.OPENROUTER_MAX_PAGES,MAX_MODELS=modelsConfig.OPENROUTER_MAX_MODELS;
 const baseURL="https://openrouter.ai/api/v1/models";
@@ -104,10 +105,13 @@ export async function fetchOpenRouterData() {
     return dataArray;
 }
 
-export async function getMappedOpenRouterCatalog() {
+export async function getMappedOpenRouterCatalog():Promise<UpsertDataSchema>{
   const models = await fetchOpenRouterData();
 
   const filtered = filterOpenRouterModels(models);
 
-  return mapOpenRouterModels(filtered);
+  return {catalog:mapOpenRouterModels(filtered),
+    primaryProvider:"OpenRouter",
+    InfProvider:"OpenRouter"
+  };
 }

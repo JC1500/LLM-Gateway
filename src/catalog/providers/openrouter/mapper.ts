@@ -46,8 +46,9 @@ export function mapOpenRouterModels(
   const syncedAt = new Date();
   return models.map((model) => {
     const mapped: CatalogModel = {
-      id:`Openrouter/${model.id}`,
-      provider: "openrouter",
+      id:model.id,
+      primaryProvider: "OpenRouter",
+      InfProvider:"OpenRouter",
       upstreamModel: model.id,
       contextLength: model.context_length ?? null,
       maxOutputTokens: model.top_provider?.max_completion_tokens ?? null,

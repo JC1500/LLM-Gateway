@@ -1,19 +1,37 @@
 import { db } from "../db/client.js";
-import { models } from "../db/schema.js";
+import { modelProviderOfferings, models, providers } from "../db/schema.js";
 import { sql,eq } from "drizzle-orm";
 import type { CatalogModel } from "./catalog.service.js";
-import { ProviderError } from "../lib/errors.js";
+import { DataBaseError, ProviderError } from "../lib/errors.js";
 import {getMappedOpenRouterCatalog} from '../catalog/providers/openrouter/openrouter.client.js';
 import { providerRegistry } from "../providers/registry.js";
+
+export type UpsertDataSchema={
+  catalog:CatalogModel[],
+  primaryProvider:keyof typeof providerRegistry,
+  InfProvider:string,
+}
+
 const BATCH_SIZE = 100;
 
 
 const MAX_CATALOG_DROP_PERCENT = 20;
 
 async function validateCatalogSize(newCount: number,provider:keyof typeof providerRegistry){
-  const [result]=await db.select({count:sql<number>`count(*)::int`,})
-    .from(models)
-    .where(eq(models.provider,provider));
+   const [result] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(modelProviderOfferings)
+    .innerJoin(
+      providers,
+      eq(modelProviderOfferings.providerId, providers.id),
+    ).where(
+        eq(providers.primaryProvider, provider),
+      );
+
+  if (!result) {
+    throw new Error("Failed to count existing OpenRouter offerings");
+  }
+
   const existingCount = result.count;
   // First synchronization: no historical baseline.
   if (existingCount === 0) return;
@@ -28,28 +46,68 @@ async function validateCatalogSize(newCount: number,provider:keyof typeof provid
   }
 }
 
-export async function upsertModels(catalog: CatalogModel[],){
-  if (catalog.length === 0)return;
+export async function upsertModels(data:UpsertDataSchema){
+  if (data.catalog.length === 0)return;
   await db.transaction(async (tx) => {
-    for (let i = 0; i <catalog.length; i += BATCH_SIZE) {
-      const batch=catalog.slice(i,i+BATCH_SIZE);
+    const [provider] =await tx
+      .insert(providers)
+      .values({
+        primaryProvider: data.primaryProvider,
+        secondaryProvider: data.InfProvider,
+      })
+      .onConflictDoNothing({
+        target: [providers.primaryProvider, providers.secondaryProvider],
+      }).returning({ id: providers.id });
+    
+      if (!provider) {
+      throw new DataBaseError(`Database InsertionError.\n Provider: ${data.primaryProvider}`);
+    }
+    for (let i = 0; i <data.catalog.length; i += BATCH_SIZE) {
+      const batch=data.catalog.slice(i,i+BATCH_SIZE);
       await tx
         .insert(models)
-        .values(batch)
+        .values(batch.map(({ id }) => ({ name: id })))
+        .onConflictDoNothing({ target: models.name });
+
+      await tx
+        .insert(modelProviderOfferings)
+        .values(
+          batch.map((model) => ({
+            modelId: model.id,
+            providerId: provider.id,
+            upstreamModel: model.upstreamModel,
+            contextLength: model.contextLength,
+            maxOutputTokens: model.maxOutputTokens,
+            inputModalities: model.inputModalities,
+            supportedParameters: model.supportedParameters,
+            priceInput: model.priceInput,
+            priceOutput: model.priceOutput,
+            priceCacheRead: model.priceCacheRead,
+            tier: model.tier,
+            priority: model.priority,
+            enabled: model.enabled,
+            lastSyncedAt: model.lastSyncedAt,
+          })),
+        )
         .onConflictDoUpdate({
-          target: models.id,
-            set: {
-              contextLength: sql`excluded.context_length`,
-              maxOutputTokens: sql`excluded.max_output_tokens`,
-              inputModalities: sql`excluded.input_modalities`,
-              supportedParameters: sql`excluded.supported_parameters`,
-              priceInput: sql`excluded.price_input`,
-              priceOutput: sql`excluded.price_output`,
-              priceCacheRead: sql`excluded.price_cache_read`,
-              enabled: sql`excluded.enabled`,
-              tier: sql`excluded.tier`,
-              lastSyncedAt: sql`excluded.last_synced_at`,
-            },
+          target: [
+            modelProviderOfferings.modelId,
+            modelProviderOfferings.providerId,
+            modelProviderOfferings.upstreamModel,
+          ],
+          set: {
+            contextLength: sql`excluded.context_length`,
+            maxOutputTokens: sql`excluded.max_output_tokens`,
+            inputModalities: sql`excluded.input_modalities`,
+            supportedParameters: sql`excluded.supported_parameters`,
+            priceInput: sql`excluded.price_input`,
+            priceOutput: sql`excluded.price_output`,
+            priceCacheRead: sql`excluded.price_cache_read`,
+            tier: sql`excluded.tier`,
+            priority: sql`excluded.priority`,
+            enabled: sql`excluded.enabled`,
+            lastSyncedAt: sql`excluded.last_synced_at`,
+          },
         });
     }
   });
@@ -57,6 +115,6 @@ export async function upsertModels(catalog: CatalogModel[],){
 
 export async function syncOpenRouterModels(){
   const mapped=await getMappedOpenRouterCatalog();
-  await validateCatalogSize(mapped.length,"OpenRouter");
+  await validateCatalogSize(mapped.catalog.length,"OpenRouter");
   await upsertModels(mapped);
 }
