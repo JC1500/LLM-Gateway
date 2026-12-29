@@ -1,5 +1,3 @@
-
-
 export function toMicroDollarsPerMillion(price: string): bigint {
   // Exact decimal arithmetic: price * 10^12.
   if (!/^\d+(\.\d+)?$/.test(price)) {
@@ -26,6 +24,12 @@ export function validPrice(value: unknown): value is string {
   );
 }
 
-export function isAlias(id: string): boolean {
-  return id.includes(":batch") || id.includes("~latest");
+export function mapPrice(value: string | null | undefined): bigint | null {
+  if (!validPrice(value)) return null;
+  try {
+    return toMicroDollarsPerMillion(value);
+  } catch {
+    return null; //a price with precision below database's supported precision also becomes null. This avoids failing the entire catalog because of one problematic price.
+  }
 }
+
