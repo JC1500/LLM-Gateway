@@ -10,7 +10,7 @@ import {
   RateLimitError,
 } from "../lib/errors.js";
 import { logger } from "../lib/logger.js";
-import { finished } from "node:stream";
+
 export class HuggingFaceProvider implements LLMProvider {
   async chat(
     request: Chats,

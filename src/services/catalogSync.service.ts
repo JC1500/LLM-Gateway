@@ -1,15 +1,13 @@
 import { db } from "../db/client.js";
 import { modelProviderOfferings, models, providers } from "../db/schema.js";
-import { sql,eq } from "drizzle-orm";
+import { sql, eq, and, inArray } from "drizzle-orm";
 import type { CatalogModel } from "./catalog.service.js";
 import { DataBaseError, ProviderError } from "../lib/errors.js";
-import {getMappedOpenRouterCatalog} from '../catalog/providers/openrouter/openrouter.client.js';
 import { providerRegistry } from "../providers/registry.js";
-
 export type UpsertDataSchema={
   catalog:CatalogModel[],
-  primaryProvider:keyof typeof providerRegistry,
-  InfProvider:string,
+    primaryProvider:keyof typeof providerRegistry,
+    InfProvider:string[],
 }
 
 const BATCH_SIZE = 100;
@@ -49,32 +47,57 @@ async function validateCatalogSize(newCount: number,provider:keyof typeof provid
 export async function upsertModels(data:UpsertDataSchema){
   if (data.catalog.length === 0)return;
   await db.transaction(async (tx) => {
-    const [provider] =await tx
+    await tx
       .insert(providers)
-      .values({
-        primaryProvider: data.primaryProvider,
-        secondaryProvider: data.InfProvider,
+      .values(data.InfProvider.map((p)=>({
+        primaryProvider:data.primaryProvider,
+        secondaryProvider:p
       })
+      ))
       .onConflictDoNothing({
         target: [providers.primaryProvider, providers.secondaryProvider],
-      }).returning({ id: providers.id });
+      });
     
-      if (!provider) {
-      throw new DataBaseError(`Database InsertionError.\n Provider: ${data.primaryProvider}`);
-    }
-    for (let i = 0; i <data.catalog.length; i += BATCH_SIZE) {
-      const batch=data.catalog.slice(i,i+BATCH_SIZE);
+      const providerRows = await tx
+      .select({
+        id: providers.id,
+        secondaryProvider: providers.secondaryProvider,
+      })
+      .from(providers)
+      .where(
+        and(
+          eq(providers.primaryProvider, data.primaryProvider),
+          inArray(providers.secondaryProvider, data.InfProvider),
+        ),
+      );
+
+    const providerIdByName = new Map(
+      providerRows.map(({ secondaryProvider, id }) => [secondaryProvider, id]),
+    );
+
+    const offerings = data.catalog.map((model) => {
+      const providerId = providerIdByName.get(model.InfProvider);
+      if (!providerId) {
+        throw new DataBaseError(
+          `Provider not found after upsert: ${data.primaryProvider}/${model.InfProvider}`,
+        );
+      }
+      return { model, providerId };
+    });
+    for (let i = 0; i < offerings.length; i += BATCH_SIZE) {
+      const batch = offerings.slice(i, i + BATCH_SIZE);
+
       await tx
         .insert(models)
-        .values(batch.map(({ id }) => ({ name: id })))
+        .values(batch.map(({ model }) => ({ name: model.id })))
         .onConflictDoNothing({ target: models.name });
 
       await tx
         .insert(modelProviderOfferings)
         .values(
-          batch.map((model) => ({
+          batch.map(({ model, providerId }) => ({
             modelId: model.id,
-            providerId: provider.id,
+            providerId:providerId,
             upstreamModel: model.upstreamModel,
             contextLength: model.contextLength,
             maxOutputTokens: model.maxOutputTokens,
@@ -113,8 +136,8 @@ export async function upsertModels(data:UpsertDataSchema){
   });
 }
 
-export async function syncOpenRouterModels(){
-  const mapped=await getMappedOpenRouterCatalog();
-  await validateCatalogSize(mapped.catalog.length,"OpenRouter");
+export async function syncModels(fetchCatalog:()=>Promise<UpsertDataSchema>){
+  const mapped=await fetchCatalog();
+  await validateCatalogSize(mapped.catalog.length,mapped.primaryProvider);
   await upsertModels(mapped);
 }
