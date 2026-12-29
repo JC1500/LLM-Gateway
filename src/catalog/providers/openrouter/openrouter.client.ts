@@ -1,8 +1,11 @@
 import z from "zod";
 import { ProviderError } from "../../../lib/errors.js";
 import { modelsConfig } from "../../../config/env.schema.js";
-import {filterOpenRouterModels,mapOpenRouterModels} from'./mapper.js';
 import type { UpsertDataSchema } from "../../../services/catalogSync.service.js";
+import type { CatalogModel } from "../../../services/catalog.service.js";
+import { mapPrice } from "../../shared/pricing.utils.js";
+import { isEligible,getTier, filterModels } from "../../shared/model.mapper.js";
+
 
 const PAGE_LIMIT = modelsConfig.OPENROUTER_PAGE_LIMIT, REQUEST_TIMEOUT_MS = 15_000, MAX_PAGES = modelsConfig.OPENROUTER_MAX_PAGES,MAX_MODELS=modelsConfig.OPENROUTER_MAX_MODELS;
 const baseURL="https://openrouter.ai/api/v1/models";
@@ -107,11 +110,33 @@ export async function fetchOpenRouterData() {
 
 export async function getMappedOpenRouterCatalog():Promise<UpsertDataSchema>{
   const models = await fetchOpenRouterData();
+  const syncedAt = new Date();
+  const mappedModels=models.map((model) => {
+    const mapped: CatalogModel = {
+      id:model.id,
+      primaryProvider: "OpenRouter",
+      InfProvider:"OpenRouter",
+      upstreamModel: model.id,
+      contextLength: model.context_length ?? null,
+      maxOutputTokens: model.top_provider?.max_completion_tokens ?? null,
+      inputModalities: model.architecture?.input_modalities ?? [],
+      supportedParameters: model.supported_parameters ?? [],
+      priceInput: mapPrice(model.pricing?.prompt)??0n,
+      priceOutput: mapPrice(model.pricing?.completion)??0n,
+      priceCacheRead: mapPrice(model.pricing?.input_cache_read)??0n,
+      lastSyncedAt: syncedAt,
+      enabled: false,
+      tier: null,
+      priority:100,
+    };
+    mapped.enabled = isEligible(mapped);
+    mapped.tier = getTier(mapped);
+    return mapped;
+  });
+  const filtered = filterModels(mappedModels);
 
-  const filtered = filterOpenRouterModels(models);
-
-  return {catalog:mapOpenRouterModels(filtered),
+  return {catalog:filtered,
     primaryProvider:"OpenRouter",
-    InfProvider:"OpenRouter"
+    InfProvider:["OpenRouter"]
   };
 }
