@@ -58,18 +58,18 @@ export class OpenRouterProvider implements LLMProvider{
           }),
           signal: signal,
         });
-      } catch {
+      } catch(e) {
         if (signal.aborted) {
           throw new ProviderError("OpenRouter request was aborted", false);
         }
-        throw new ProviderError("Provider Error",true);
+        throw new ProviderError(e instanceof Error?e.message:String(e),true);
       }
       
       let raw: unknown;
       try {
         raw = await response.json();
       } catch {
-        throw new ProviderError("Can't parse the received data from the provider....",true);
+        throw new ProviderError("Can't parse the received data from the OpenRouterprovider....",true);
       }
 
       if (!response.ok) {
@@ -89,12 +89,12 @@ export class OpenRouterProvider implements LLMProvider{
 
       const parsed = OpenRouterSuccessSchema.safeParse(raw);
       if (!parsed.success) {
-        throw new ProviderError("Can't parse the data that the provider returned",true);
+        throw new ProviderError("Can't parse the data that the OpenRouterprovider returned",true);
       }
 
       const data = parsed.data;
       const content = data.choices[0].message.content;
-      if (content === null) throw new ProviderError("Provider returned NONE",true);
+      if (content === null) throw new ProviderError("OpenRouterProvider returned NONE",true);
 
       const res = new ChatResponse(
         data.id,
@@ -122,20 +122,28 @@ export class OpenRouterProvider implements LLMProvider{
   async *chatStream(request:Chats,model:string,signal:AbortSignal):AsyncIterable<ChatChunk>{
     let outcome:"Success"|"Failure"|"User Aborted"="Failure",tokens=0,cost=0,dataSent=false;
     const startedAt=Date.now();
-    const response = await fetch('https://openrouter.ai/api/v1/responses', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      signal:signal,
-      body: JSON.stringify({
-        model: model,
-        input: request.messages,
-        temperature:request.temperature,
-        stream: true,
-      }),
-    });
+    let response;
+    try{
+      response = await fetch('https://openrouter.ai/api/v1/responses', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        signal:signal,
+        body: JSON.stringify({
+          model: model,
+          input: request.messages,
+          temperature:request.temperature,
+          stream: true,
+        }),
+      });
+    }catch(e){
+      if (signal.aborted) {
+          throw new ProviderError("OpenRouter request was aborted", false);
+        }
+        throw new ProviderError(e instanceof Error?e.message:String(e),true);
+    }
       if(!response.ok){
         if (response.status===400)throw new BadRequestError("Invalid Parameters.Check the parameters of the request.");
         if (response.status === 401) throw new AuthError("Check the OpenRouter API key", 401);
@@ -147,7 +155,7 @@ export class OpenRouterProvider implements LLMProvider{
       }
       const reader = response.body?.getReader();
       if (!reader) {
-        throw new Error('Response body is not readable');
+        throw new Error('OpenRouter Response body is not readable');
       }
       const decoder = new TextDecoder();
       let buffer = '';
@@ -180,7 +188,6 @@ export class OpenRouterProvider implements LLMProvider{
                 finished=true;
                 break;
               }
-              try {
                 const parsed = JSON.parse(data);
                 let chunk: ChatChunk|undefined=undefined;
                 if (parsed.type === 'response.failed'){
@@ -198,19 +205,16 @@ export class OpenRouterProvider implements LLMProvider{
                     finishReason:"Response Completed",
                     delta:null,
                     usage:{
-                      promptTokens:parsed.response?.usage?.input_tokens??0,
-                      completionTokens:parsed.response?.usage?.output_tokens??0,
-                      totalTokens:parsed.response?.usage?.total_tokens??0,
-                      cost:parsed.response?.usage?.cost??0,
+                      promptTokens:parsed.response?.usage?.input_tokens??-1,
+                      completionTokens:parsed.response?.usage?.output_tokens??-1,
+                      totalTokens:parsed.response?.usage?.total_tokens??-1,
+                      cost:parsed.response?.usage?.cost??-1,
                     }
                   }
                 }
                 if(chunk){
                   dataSent=true;
                   yield chunk;}
-              } catch (error) {
-                throw error;
-              }
             }
           }
         }

@@ -25,6 +25,9 @@ export async function stream(req:Request,res:Response){
     if (!provider) {
       throw new AppError(`Provider not found: ${routingTarget.provider}`,404);
     }
+    if(routingTarget.provider!=routingTarget.InfProvider){
+      if(!req.body.infprovider)req.body.infprovider=routingTarget.InfProvider;
+    }else req.body.infprovider="";
       for await (const data of withStreamRetry((signal)=>provider.chatStream(req.body,routingTarget.upstreamModel,signal),{signal:controller.signal,})){
         if (res.destroyed) break;
         if(!sentHeaders){
@@ -138,6 +141,11 @@ export async function callModel(request: Chats,apiKeyID:string){
     if (!provider) {
       throw new AppError(`Provider not found: ${routingTarget.provider}`,404);
     }
+    if(routingTarget.provider!=routingTarget.InfProvider){
+      if(!request.infprovider){
+        request.infprovider=routingTarget.InfProvider;
+      }
+    }else request.infprovider="";
     const data= await getCachedResponse({
         model:request.model,
         apiKeyId:apiKeyID,

@@ -108,7 +108,8 @@ export async function getModelById(
 
 const ModelResponse = z.object({
   id: z.string(),
-  provider: z.string(),
+  primaryProvider: z.string(),
+  InfProvider:z.string(),
   contextLength: z.number().int().nullable(),
   maxOutputTokens: z.number().int().nullable(),
   priceInput: z.bigint(),
@@ -118,7 +119,6 @@ const ModelResponse = z.object({
 
 export async function getModels() {
   const catalog = await getCatalog();
-  
   return catalog.map((data) => {
     const res = ModelResponse.safeParse(data);
     

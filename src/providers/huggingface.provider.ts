@@ -121,7 +121,7 @@ export class HuggingFaceProvider implements LLMProvider {
               input: request.messages,
               temperature: request.temperature,
               max_output_tokens: request.maxTokens ?? 512,
-              model,
+              model:model+`${request.infprovider?":"+request.infprovider : ""}`,
               stream: true,
             }),
             signal: signal,
