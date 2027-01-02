@@ -1,3 +1,4 @@
+[![Release](https://img.shields.io/badge/release-v0.0.0--alpha-orange)](https://github.com/JC1500/LLM-Gateway/releases/tag/v.0.0.0-alpha)
 # LLM Gateway
 
 A unified gateway for interacting with multiple Large Language Model (LLM) providers through a single API.
