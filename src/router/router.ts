@@ -6,11 +6,13 @@ import { z } from "zod";
 
 export const RoutingTarget=z.object({
   id:z.string(),
-  provider:z.string(),
+  primaryProvider:z.string(),
+  InfProvider:z.string(),
   upstreamModel:z.string(),
 }).transform((data) => ({
   publicModel: data.id,
-  provider: data.provider,
+  provider: data.primaryProvider,
+  InfProvider:data.InfProvider,
   upstreamModel: data.upstreamModel,
 }))
 
