@@ -4,6 +4,7 @@ import { logger } from '../lib/logger.js';
 import { syncModels } from '../services/catalogSync.service.js';
 import {getMappedOpenRouterCatalog} from '../catalog/providers/openrouter/openrouter.client.js';
 import { getMappedHuggingFaceCatalog } from '../catalog/providers/huggingface/huggingface.client.js';
+import { getMappedGeminiCatalog } from '../catalog/providers/gemini/gemini.client.js';
 import { AppError } from '../lib/errors.js';
 
 export const CatalogSyncWorker=new Worker('Model-Sync-Queue',async(job)=>{
@@ -19,7 +20,7 @@ export const CatalogSyncWorker=new Worker('Model-Sync-Queue',async(job)=>{
         await syncModels(getMappedHuggingFaceCatalog);
         break;
       case "Gemini":
-        
+        await syncModels(getMappedGeminiCatalog);
         break;
       default:
         throw new AppError(`Unsupported Catalog Provider ${job.data.provider}`,500);
